@@ -17,6 +17,7 @@ type Ctx = {
   members: Member[]; me: Member | null; isAdmin: boolean;
   invitations: Invitation[]; refresh: () => Promise<void>;
   nameOf: (uid: string) => string;
+  silentSos: boolean; setSilentSos: (v: boolean) => void;
 };
 
 const C = createContext<Ctx>(null as any);
@@ -29,6 +30,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [familyId, setFamilyIdState] = useState<string | null>(localStorage.getItem("familyId"));
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [silentSos, setSilentSos] = useState(() => localStorage.getItem("sosSilencioso") === "1");
+  useEffect(() => { localStorage.setItem("sosSilencioso", silentSos ? "1" : "0"); }, [silentSos]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
@@ -96,7 +99,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <C.Provider value={{
       session, ready, families, family, setFamilyId, members, me,
-      isAdmin: me?.role === "admin", invitations, refresh, nameOf,
+      isAdmin: me?.role === "admin", invitations, refresh, nameOf, silentSos, setSilentSos,
     }}>{children}</C.Provider>
   );
 }

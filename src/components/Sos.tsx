@@ -9,19 +9,15 @@ type Alert = {
   message: string | null; audio_url: string | null; created_at: string;
 };
 
-const SILENT_KEY = "sosSilencioso";
-
-/** Boton SOS flotante (mantener pulsado 2 s) + banner de alertas activas de la familia */
+/** Boton SOS flotante (mantener pulsado 2 s) + banner de alertas activas de la familia.
+ *  El interruptor de "modo silencioso" vive en la pestaña Familia, no aqui encima del mapa. */
 export default function Sos() {
-  const { family, session, nameOf } = useApp();
+  const { family, session, nameOf, silentSos: silent } = useApp();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [hold, setHold] = useState<number | null>(null);
   const [sent, setSent] = useState(false);
-  const [silent, setSilent] = useState(() => localStorage.getItem(SILENT_KEY) === "1");
   const [recordingFor, setRecordingFor] = useState<string | null>(null);
   const hiddenSelf = useRef<Set<string>>(new Set()); // alertas disparadas en modo silencioso: no se muestran en mi propia pantalla
-
-  useEffect(() => { localStorage.setItem(SILENT_KEY, silent ? "1" : "0"); }, [silent]);
 
   async function load() {
     if (!family) return;
@@ -107,11 +103,6 @@ export default function Sos() {
           </div>
         </div>
       ))}
-
-      <label className="sos-silent">
-        <input type="checkbox" checked={silent} onChange={(e) => setSilent(e.target.checked)} />
-        Modo silencioso (sin sonido ni aviso en mi pantalla; graba 12 s de audio para la familia)
-      </label>
 
       <button
         className={"sos-btn" + (hold ? " holding" : "")}

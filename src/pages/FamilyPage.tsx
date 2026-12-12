@@ -4,7 +4,7 @@ import PlacePicker from "../components/PlacePicker";
 import { useApp } from "../state";
 
 export default function FamilyPage() {
-  const { family, families, members, me, isAdmin, session, invitations, refresh, setFamilyId } = useApp();
+  const { family, families, members, me, isAdmin, session, invitations, refresh, setFamilyId, silentSos, setSilentSos } = useApp();
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
@@ -130,6 +130,15 @@ export default function FamilyPage() {
           <label className="check">
             <input type="checkbox" checked={me?.share_location ?? true} onChange={toggleShare} /> Compartir mi ubicación con esta familia
           </label>
+
+          <h3>Mis ajustes del SOS</h3>
+          <label className="check">
+            <input type="checkbox" checked={silentSos} onChange={(e) => setSilentSos(e.target.checked)} /> Modo silencioso
+          </label>
+          <p className="muted">
+            Al activarlo, mantener presionado el botón SOS envía la alerta sin sonido, sin vibración y sin ningún aviso en tu
+            pantalla, y graba 12 segundos de audio para tu familia. Solo afecta tu propio teléfono.
+          </p>
 
           {isAdmin && (
             <>
