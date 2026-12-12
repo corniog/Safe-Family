@@ -54,3 +54,8 @@ button:disabled { opacity: .5; cursor: default; }
   display: grid; gap: 6px; animation: blink 1s infinite alternate; }
 .sos-banner a, .sos-banner button { color: #fff; background: rgba(255,255,255,.2); border: 0; margin-right: 6px; padding: 6px 10px; border-radius: 8px; text-decoration: none; }
 @keyframes blink { to { background: #991b1b; } }
+
+.picker { display: grid; gap: 8px; }
+.picker-map { height: 280px; border-radius: 12px; z-index: 0; }
+.row-form { display: flex; gap: 8px; } .row-form input { flex: 1; min-width: 0; }
+.result { text-align: left; font-size: .85rem; border-radius: 8px; }

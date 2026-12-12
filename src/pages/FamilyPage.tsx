@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { currentPosition } from "../lib/tracking";
+import PlacePicker from "../components/PlacePicker";
 import { useApp } from "../state";
 
 export default function FamilyPage() {
@@ -14,8 +14,6 @@ export default function FamilyPage() {
   const [groups, setGroups] = useState<any[]>([]);
   const [gName, setGName] = useState("");
   const [places, setPlaces] = useState<any[]>([]);
-  const [pName, setPName] = useState("");
-  const [pRadius, setPRadius] = useState(150);
 
   async function loadExtras() {
     if (!family) return;
@@ -80,13 +78,11 @@ export default function FamilyPage() {
       : supabase.from("group_members").insert({ group_id: g.id, user_id: uid }));
     loadExtras();
   }
-  async function addPlace(e: React.FormEvent) {
-    e.preventDefault();
-    const pos = await currentPosition();
-    if (!pos) return setMsg("No pude obtener tu ubicación actual. Activa el permiso de ubicación.");
-    const r = await run(() => supabase.from("places").insert({ family_id: family!.id, name: pName, lat: pos.lat, lng: pos.lng, radius_m: pRadius, created_by: session!.user.id }),
-      "Lugar guardado en tu ubicación actual.");
-    if (!r.error) { setPName(""); loadExtras(); }
+  async function savePlace(name: string, lat: number, lng: number, radius: number): Promise<string | null> {
+    const { error } = await supabase.from("places").insert({ family_id: family!.id, name, lat, lng, radius_m: radius, created_by: session!.user.id });
+    if (error) return error.message;
+    loadExtras();
+    return null;
   }
   async function del(table: string, id: string) {
     await supabase.from(table).delete().eq("id", id); loadExtras();
@@ -175,11 +171,10 @@ export default function FamilyPage() {
               {isAdmin && <button className="link danger" onClick={() => del("places", p.id)}>Eliminar</button>}</div>
           ))}
           {isAdmin && (
-            <form onSubmit={addPlace} className="form">
-              <input placeholder="Nombre (Casa, Colegio…)" value={pName} onChange={(e) => setPName(e.target.value)} required />
-              <label className="check">Radio: {pRadius} m <input type="range" min={50} max={1000} step={10} value={pRadius} onChange={(e) => setPRadius(+e.target.value)} /></label>
-              <button>Guardar lugar en mi ubicación actual</button>
-            </form>
+            <>
+              <h4>Agregar un lugar</h4>
+              <PlacePicker onSave={savePlace} />
+            </>
           )}
         </>
       )}
