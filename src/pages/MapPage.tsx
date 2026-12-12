@@ -19,9 +19,19 @@ const ago = (iso: string) => {
   return new Date(iso).toLocaleString();
 };
 
-function FlyTo({ pos }: { pos: [number, number] | null }) {
+type Focus = { pos?: [number, number]; all?: boolean; n: number } | null;
+
+// Mueve la vista cada vez que se pulsa un integrante (aunque ya estuviera ahi antes de mover el mapa)
+function View({ focus, points }: { focus: Focus; points: [number, number][] }) {
   const map = useMap();
-  useEffect(() => { if (pos) map.flyTo(pos, Math.max(map.getZoom(), 15)); }, [pos?.[0], pos?.[1]]);
+  useEffect(() => {
+    if (!focus) return;
+    if (focus.all) {
+      if (points.length) map.flyToBounds(L.latLngBounds(points), { padding: [60, 60], maxZoom: 16 });
+    } else if (focus.pos) {
+      map.flyTo(focus.pos, Math.max(map.getZoom(), 16));
+    }
+  }, [focus?.n]);
   return null;
 }
 
@@ -41,7 +51,8 @@ export default function MapPage() {
   const [locs, setLocs] = useState<any[]>([]);
   const [devs, setDevs] = useState<any[]>([]);
   const [places, setPlaces] = useState<any[]>([]);
-  const [focus, setFocus] = useState<[number, number] | null>(null);
+  const [focus, setFocus] = useState<Focus>(null);
+  const go = (pos: [number, number]) => setFocus({ pos, n: Date.now() });
 
   async function load() {
     if (!family) return;
@@ -82,7 +93,7 @@ export default function MapPage() {
       <MapContainer center={[-33.45, -70.66]} zoom={12} className="map" zoomControl={false}>
         <TileLayer attribution="&copy; OpenStreetMap" url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <FitOnce points={points} />
-        <FlyTo pos={focus} />
+        <View focus={focus} points={points} />
         {places.map((p) => (
           <Circle key={p.id} center={[p.lat, p.lng]} radius={p.radius_m} pathOptions={{ color: "#0f766e", fillOpacity: 0.12 }}>
             <Popup>🏠 {p.name}</Popup>
@@ -111,11 +122,14 @@ export default function MapPage() {
       </MapContainer>
 
       <div className="chips">
+        <button className="chip" onClick={() => setFocus({ all: true, n: Date.now() })} disabled={points.length === 0}>
+          🌐 Todos
+        </button>
         {members.map((m, i) => {
           const l = byUser.get(m.user_id);
           const name = m.profiles?.display_name || m.profiles?.email || "?";
           return (
-            <button key={m.user_id} className="chip" onClick={() => l && setFocus([l.lat, l.lng])} disabled={!l}>
+            <button key={m.user_id} className="chip" onClick={() => l && go([l.lat, l.lng])} disabled={!l}>
               <span className="dot" style={{ background: colorOf(i) }} />
               {name}
               <small>{!m.share_location ? "no comparte" : l ? ago(l.recorded_at) : "sin datos"}</small>
@@ -124,7 +138,7 @@ export default function MapPage() {
         })}
         {devs.map((d) => (
           <button key={d.id} className="chip" disabled={!d.device_last_locations}
-            onClick={() => d.device_last_locations && setFocus([d.device_last_locations.lat, d.device_last_locations.lng])}>
+            onClick={() => d.device_last_locations && go([d.device_last_locations.lat, d.device_last_locations.lng])}>
             <span className="dot" style={{ background: "#475569" }} />📡 {d.name}
             <small>{d.device_last_locations ? ago(d.device_last_locations.recorded_at) : "sin datos"}</small>
           </button>
