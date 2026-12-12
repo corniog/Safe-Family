@@ -9,12 +9,16 @@ export async function registerPush(userId: string) {
   if (perm.receive === "prompt") perm = await PushNotifications.requestPermissions();
   if (perm.receive !== "granted") return;
 
-  // Canal de alta prioridad para SOS
+  // Nombres "_v2": un canal de Android queda fijo con el sonido que tenía la primera vez que se creo,
+  // aunque el codigo cambie despues. Si alguna vez hay que tocar sonido/vibracion de nuevo, hay que
+  // volver a cambiar el id (ej. "_v3") para que Android cree un canal nuevo en vez de reusar el viejo.
+  await PushNotifications.deleteChannel({ id: "sos" }).catch(() => {});
+  await PushNotifications.deleteChannel({ id: "default" }).catch(() => {});
   await PushNotifications.createChannel({
-    id: "sos", name: "Alertas SOS", importance: 5, visibility: 1, vibration: true, sound: "default",
+    id: "sos_v2", name: "Alertas SOS", importance: 5, visibility: 1, vibration: true, sound: "default",
   }).catch(() => {});
   await PushNotifications.createChannel({
-    id: "default", name: "General", importance: 3, vibration: true,
+    id: "default_v2", name: "General", importance: 4, vibration: true, sound: "default",
   }).catch(() => {});
 
   await PushNotifications.removeAllListeners();

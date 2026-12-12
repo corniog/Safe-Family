@@ -39,7 +39,7 @@ async function push(tokens: string[], title: string, body: string, data: Record<
       body: JSON.stringify({
         message: {
           token, notification: { title, body }, data,
-          android: { priority: "HIGH", notification: { channel_id: urgent ? "sos" : "default", sound: "default" } },
+          android: { priority: "HIGH", notification: { channel_id: urgent ? "sos_v2" : "default_v2", sound: "default" } },
         },
       }),
     });
