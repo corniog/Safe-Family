@@ -1,0 +1,33 @@
+name: Desplegar función de notificaciones
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/deploy-function.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Guardar los secretos de la función en Supabase
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase secrets set \
+            FIREBASE_SERVICE_ACCOUNT="${{ secrets.FIREBASE_SERVICE_ACCOUNT }}" \
+            WEBHOOK_SECRET="${{ secrets.SUPABASE_WEBHOOK_SECRET }}" \
+            --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"
+
+      - name: Desplegar la función "notify"
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy notify --no-verify-jwt --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"
