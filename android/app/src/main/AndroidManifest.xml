@@ -53,4 +53,6 @@
     <!-- Notificaciones push y vibracion para SOS -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Microfono: solo para el audio corto que la propia persona adjunta a su SOS -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 </manifest>

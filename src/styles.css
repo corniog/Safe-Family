@@ -60,3 +60,8 @@ button:disabled { opacity: .5; cursor: default; }
 .picker-map { height: 280px; border-radius: 12px; z-index: 0; }
 .row-form { display: flex; gap: 8px; } .row-form input { flex: 1; min-width: 0; }
 .result { text-align: left; font-size: .85rem; border-radius: 8px; }
+
+.sos-silent { position: fixed; right: 10px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 1000; max-width: 190px;
+  background: var(--card); padding: 8px 10px; border-radius: 10px; font-size: .72rem; display: flex; gap: 6px; align-items: flex-start;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.sos-silent input { margin-top: 2px; }
