@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Familia Segura</string>
+    <string name="title_activity_main">Familia Segura</string>
+    <string name="package_name">com.familiasegura.app</string>
+    <string name="custom_url_scheme">com.familiasegura.app</string>
+</resources>
