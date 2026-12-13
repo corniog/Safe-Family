@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
+import { App as CapApp } from "@capacitor/app";
 import { supabase } from "../lib/supabase";
 import { useApp } from "../state";
 
@@ -52,6 +53,7 @@ export default function MapPage() {
   const [devs, setDevs] = useState<any[]>([]);
   const [places, setPlaces] = useState<any[]>([]);
   const [focus, setFocus] = useState<Focus>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const go = (pos: [number, number]) => setFocus({ pos, n: Date.now() });
 
   async function load() {
@@ -65,9 +67,24 @@ export default function MapPage() {
     setLocs(l.data ?? []); setDevs(d.data ?? []); setPlaces(p.data ?? []);
   }
 
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
   useEffect(() => { load(); }, [family?.id, members.length]);
 
-  // Tiempo real
+  // La conexion en tiempo real a veces se corta sola en el celular (sobre todo tras estar
+  // bloqueado un rato), asi que de respaldo se vuelve a pedir la ubicacion sola cada 15 s,
+  // y tambien justo al volver a abrir la app.
+  useEffect(() => {
+    const interval = setInterval(load, 15000);
+    const listener = CapApp.addListener("resume", load);
+    return () => { clearInterval(interval); listener.then((l) => l.remove()); };
+  }, [family?.id, members.length]);
+
+  // Tiempo real (cuando funciona, llega al instante; cuando no, queda el respaldo de arriba)
   useEffect(() => {
     const ch = supabase.channel("map-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "last_locations" }, (payload: any) => {
@@ -122,6 +139,9 @@ export default function MapPage() {
       </MapContainer>
 
       <div className="chips">
+        <button className="chip" onClick={refresh} disabled={refreshing} aria-label="Actualizar ubicaciones">
+          <span className={refreshing ? "spin" : ""}>🔄</span> Actualizar
+        </button>
         <button className="chip" onClick={() => setFocus({ all: true, n: Date.now() })} disabled={points.length === 0}>
           🌐 Todos
         </button>
