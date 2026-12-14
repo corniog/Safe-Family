@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -23,6 +24,15 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Por defecto Android mata el servicio de ubicacion al cerrar la app desde
+             "recientes" (no al minimizarla, eso ya funcionaba). stopWithTask="false"
+             evita eso: es lo mismo que hacen apps como Life360 para seguir reportando
+             ubicacion aunque la tarea se cierre del todo. -->
+        <service
+            android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
+            android:stopWithTask="false"
+            tools:node="merge" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
