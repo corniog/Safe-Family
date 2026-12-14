@@ -1,6 +1,6 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { Device } from "@capacitor/device";
-import { supabase } from "./supabase";
+import { supabase, supabaseUrl, supabaseAnonKey } from "./supabase";
 
 // Plugin comunitario para GPS en segundo plano (Android: servicio en primer plano con notificacion)
 const BackgroundGeolocation: any = registerPlugin("BackgroundGeolocation");
@@ -8,6 +8,10 @@ const BackgroundGeolocation: any = registerPlugin("BackgroundGeolocation");
 let watcherId: string | null = null;
 let webWatchId: number | null = null;
 let lastSent = 0;
+let sending = false;
+// Si un envio falla (sin red en ese instante), se guarda aqui para reintentarlo
+// en el siguiente punto, en vez de perderlo.
+const pending: { lat: number; lng: number; accuracy: number | null; speed: number | null; battery: number | null; recorded_at: string }[] = [];
 
 async function batteryLevel(): Promise<number | null> {
   try {
@@ -21,18 +25,68 @@ async function batteryLevel(): Promise<number | null> {
   return null;
 }
 
+/**
+ * Envia un punto al servidor. En la APK usa la red nativa de Android directamente
+ * (CapacitorHttp) en vez de pasar por fetch() del navegador: dentro del WebView, Android
+ * puede frenar esas peticiones cuando la app lleva un rato en segundo plano, y esta es
+ * la unica llamada de toda la app que no se puede permitir perder.
+ */
+async function sendOne(p: { lat: number; lng: number; accuracy: number | null; speed: number | null; battery: number | null; recorded_at: string }): Promise<boolean> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return false;
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const resp = await CapacitorHttp.post({
+        url: `${supabaseUrl}/rest/v1/rpc/report_location`,
+        headers: {
+          "Content-Type": "application/json",
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        data: { p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_speed: p.speed, p_battery: p.battery, p_recorded_at: p.recorded_at },
+        connectTimeout: 15000,
+        readTimeout: 15000,
+      });
+      if (resp.status >= 400) { console.warn("report_location http", resp.status, resp.data); return false; }
+      return true;
+    } catch (e) {
+      console.warn("report_location (nativo) fallo", e);
+      return false;
+    }
+  }
+
+  const { error } = await supabase.rpc("report_location", {
+    p_lat: p.lat, p_lng: p.lng, p_accuracy: p.accuracy, p_speed: p.speed, p_battery: p.battery, p_recorded_at: p.recorded_at,
+  });
+  if (error) { console.warn("report_location", error.message); return false; }
+  return true;
+}
+
+async function flush() {
+  if (sending) return;
+  sending = true;
+  try {
+    while (pending.length) {
+      const ok = await sendOne(pending[0]);
+      if (!ok) break; // se reintenta en el proximo punto; no se descarta
+      pending.shift();
+    }
+    // No acumular de mas si hay muchos fallos seguidos (cuida memoria, no es un historial)
+    while (pending.length > 20) pending.shift();
+  } finally {
+    sending = false;
+  }
+}
+
 async function send(lat: number, lng: number, accuracy?: number, speed?: number | null, time?: number) {
   // Maximo 1 envio cada 10 s para cuidar bateria y datos
   const now = Date.now();
   if (now - lastSent < 10_000) return;
   lastSent = now;
   const battery = await batteryLevel();
-  const { error } = await supabase.rpc("report_location", {
-    p_lat: lat, p_lng: lng, p_accuracy: accuracy ?? null,
-    p_speed: speed ?? null, p_battery: battery,
-    p_recorded_at: new Date(time ?? now).toISOString(),
-  });
-  if (error) console.warn("report_location", error.message);
+  pending.push({ lat, lng, accuracy: accuracy ?? null, speed: speed ?? null, battery, recorded_at: new Date(time ?? now).toISOString() });
+  flush();
 }
 
 export async function startTracking() {
