@@ -1,0 +1,63 @@
+diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
+index a92fcf9..503834f 100644
+--- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
++++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
+@@ -78,6 +78,17 @@ public class BackgroundGeolocation extends Plugin {
+         }
+         call.setKeepAlive(true);
+ 
++        // PARCHE (Familia Segura): ademas de estar vinculado (bindService en load()), el
++        // servicio se "inicia" explicitamente, para que Android lo mantenga vivo aunque
++        // la Activity se destruya (cerrar la app desde "recientes"), no solo mientras
++        // este vinculado a ella.
++        Intent startIntent = new Intent(getContext(), BackgroundGeolocationService.class);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++            getContext().startForegroundService(startIntent);
++        } else {
++            getContext().startService(startIntent);
++        }
++
+         if (getPermissionState("location") != PermissionState.GRANTED) {
+             if (call.getBoolean("requestPermissions", true)) {
+                 requestPermissionForAlias("location", call, "locationPermissionsCallback");
+@@ -339,9 +350,10 @@ public class BackgroundGeolocation extends Plugin {
+ 
+     @Override
+     protected void handleOnDestroy() {
+-        if (service != null) {
+-            service.stopService();
+-        }
++        // PARCHE (Familia Segura): antes se detenia el servicio aqui, apenas se cerraba
++        // la app (incluido cerrarla del todo desde "recientes"), que es justo cuando mas
++        // importa que la ubicacion se siga reportando. El servicio ahora se detiene solo
++        // cuando la propia app deja de compartir ubicacion (removeWatcher) o cierra sesion.
+         super.handleOnDestroy();
+     }
+ }
+diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
+index 6d7392c..b847afd 100644
+--- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
++++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
+@@ -48,17 +48,13 @@ public class BackgroundGeolocationService extends Service {
+         return binder;
+     }
+ 
+-    // Some devices allow a foreground service to outlive the application's main
+-    // activity, leading to nasty crashes as reported in issue #59. If we learn
+-    // that the application has been killed, all watchers are stopped and the
+-    // service is terminated immediately.
++    // PARCHE (Familia Segura): el plugin original detenia el servicio aqui apenas la
++    // app se desvinculaba (por ejemplo al cerrar la tarea desde "recientes"), lo cual
++    // impedia que la ubicacion se siguiera reportando con la app cerrada. El servicio
++    // ahora se inicia tambien con startForegroundService() (ver BackgroundGeolocation.java),
++    // asi que puede seguir vivo sin estar vinculado a ninguna Activity.
+     @Override
+     public boolean onUnbind(Intent intent) {
+-        for (Watcher watcher : watchers) {
+-            watcher.client.removeLocationUpdates(watcher.locationCallback);
+-        }
+-        watchers = new LinkedHashSet<Watcher>();
+-        stopSelf();
+         return false;
+     }
+ 
