@@ -1,8 +1,16 @@
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-index a92fcf9..503834f 100644
+index a92fcf9..827c269 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-@@ -78,6 +78,17 @@ public class BackgroundGeolocation extends Plugin {
+@@ -12,6 +12,7 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.content.ServiceConnection;
++import android.content.SharedPreferences;
+ import android.content.pm.PackageManager;
+ import android.location.Location;
+ import android.location.LocationManager;
+@@ -78,6 +79,17 @@ public class BackgroundGeolocation extends Plugin {
          }
          call.setKeepAlive(true);
  
@@ -20,7 +28,52 @@ index a92fcf9..503834f 100644
          if (getPermissionState("location") != PermissionState.GRANTED) {
              if (call.getBoolean("requestPermissions", true)) {
                  requestPermissionForAlias("location", call, "locationPermissionsCallback");
-@@ -339,9 +350,10 @@ public class BackgroundGeolocation extends Plugin {
+@@ -196,6 +208,44 @@ public class BackgroundGeolocation extends Plugin {
+         call.resolve();
+     }
+ 
++    // PARCHE (Familia Segura): guarda las credenciales de sesion en SharedPreferences para
++    // que el Service (que corre de forma 100% nativa, sin el WebView/JS) pueda seguir
++    // reportando la ubicacion al servidor aunque la app este cerrada del todo.
++    @PluginMethod()
++    public void setAuth(PluginCall call) {
++        String url = call.getString("url");
++        String anonKey = call.getString("anonKey");
++        String accessToken = call.getString("accessToken");
++        String refreshToken = call.getString("refreshToken");
++        String userId = call.getString("userId");
++
++        SharedPreferences prefs = getContext().getSharedPreferences(
++                "familia_segura_auth",
++                Context.MODE_PRIVATE
++        );
++        SharedPreferences.Editor editor = prefs.edit();
++        if (url != null) editor.putString("url", url);
++        if (anonKey != null) editor.putString("anonKey", anonKey);
++        if (accessToken != null) editor.putString("accessToken", accessToken);
++        if (refreshToken != null) editor.putString("refreshToken", refreshToken);
++        if (userId != null) editor.putString("userId", userId);
++        editor.apply();
++
++        call.resolve();
++    }
++
++    // PARCHE (Familia Segura): borra las credenciales cuando el usuario cierra sesion, para
++    // que el Service nativo deje de intentar reportar ubicacion.
++    @PluginMethod()
++    public void clearAuth(PluginCall call) {
++        SharedPreferences prefs = getContext().getSharedPreferences(
++                "familia_segura_auth",
++                Context.MODE_PRIVATE
++        );
++        prefs.edit().clear().apply();
++        call.resolve();
++    }
++
+     @PluginMethod()
+     public void openSettings(PluginCall call) {
+         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+@@ -339,9 +389,10 @@ public class BackgroundGeolocation extends Plugin {
  
      @Override
      protected void handleOnDestroy() {
@@ -35,10 +88,43 @@ index a92fcf9..503834f 100644
      }
  }
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
-index 6d7392c..b847afd 100644
+index 6d7392c..247aa0c 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
-@@ -48,17 +48,13 @@ public class BackgroundGeolocationService extends Service {
+@@ -3,8 +3,11 @@ package com.equimaps.capacitor_background_geolocation;
+ import android.app.Notification;
+ import android.app.Service;
+ import android.content.Intent;
++import android.content.IntentFilter;
++import android.content.SharedPreferences;
+ import android.content.pm.ServiceInfo;
+ import android.location.Location;
++import android.os.BatteryManager;
+ import android.os.Binder;
+ import android.os.Build;
+ import android.os.IBinder;
+@@ -17,7 +20,20 @@ import com.google.android.gms.location.LocationRequest;
+ import com.google.android.gms.location.LocationResult;
+ import com.google.android.gms.location.LocationServices;
+ 
++import org.json.JSONObject;
++
++import java.io.ByteArrayOutputStream;
++import java.io.InputStream;
++import java.io.OutputStream;
++import java.net.HttpURLConnection;
++import java.net.URL;
++import java.text.SimpleDateFormat;
++import java.util.Date;
+ import java.util.LinkedHashSet;
++import java.util.Locale;
++import java.util.TimeZone;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
+ 
+ import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+ 
+@@ -48,17 +64,13 @@ public class BackgroundGeolocationService extends Service {
          return binder;
      }
  
@@ -61,3 +147,155 @@ index 6d7392c..b847afd 100644
          return false;
      }
  
+@@ -111,6 +123,11 @@ public class BackgroundGeolocationService extends Service {
+                     LocalBroadcastManager.getInstance(
+                             getApplicationContext()
+                     ).sendBroadcast(intent);
++                    // PARCHE (Familia Segura): ademas del aviso de arriba (que solo lo recibe
++                    // la app si esta corriendo), se reporta esta posicion directo al servidor
++                    // desde Android, sin pasar por la app en absoluto. Es lo que permite que
++                    // siga funcionando con la app cerrada del todo.
++                    if (location != null) reportToServer(location);
+                 }
+                 @Override
+                 public void onLocationAvailability(LocationAvailability availability) {
+@@ -195,4 +212,139 @@ public class BackgroundGeolocationService extends Service {
+             BackgroundGeolocationService.this.stopSelf();
+         }
+     }
++
++    // ======================================================================
++    // PARCHE (Familia Segura): envio directo al servidor, sin pasar por la app.
++    // Las credenciales las deja guardadas la app (BackgroundGeolocation.setAuth)
++    // cada vez que hay sesion activa; este servicio las lee y hace el POST el
++    // mismo, incluso con la app cerrada del todo.
++    // ======================================================================
++    private static final String PREFS_NAME = "familia_segura_auth";
++    private static final ExecutorService httpExecutor = Executors.newSingleThreadExecutor();
++
++    private void reportToServer(final Location location) {
++        httpExecutor.execute(new Runnable() {
++            @Override
++            public void run() {
++                try {
++                    SharedPreferences prefs = getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
++                    String url = prefs.getString("url", null);
++                    String anonKey = prefs.getString("anonKey", null);
++                    String accessToken = prefs.getString("accessToken", null);
++                    if (url == null || anonKey == null || accessToken == null) {
++                        return; // la app aun no inicio sesion / no llamo a setAuth
++                    }
++
++                    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
++                    iso.setTimeZone(TimeZone.getTimeZone("UTC"));
++
++                    JSONObject body = new JSONObject();
++                    body.put("p_lat", location.getLatitude());
++                    body.put("p_lng", location.getLongitude());
++                    body.put("p_accuracy", location.hasAccuracy() ? location.getAccuracy() : JSONObject.NULL);
++                    body.put("p_speed", location.hasSpeed() ? location.getSpeed() : JSONObject.NULL);
++                    int battery = readBatteryPercent();
++                    body.put("p_battery", battery >= 0 ? battery : JSONObject.NULL);
++                    body.put("p_recorded_at", iso.format(new Date(location.getTime())));
++
++                    int status = postRpc(url, anonKey, accessToken, body);
++                    if (status == 401) {
++                        // El token de sesion vencio mientras la app estaba cerrada; se renueva
++                        // con el refresh_token guardado y se reintenta una vez.
++                        String refreshToken = prefs.getString("refreshToken", null);
++                        if (refreshToken != null && refreshAuth(url, anonKey, refreshToken, prefs)) {
++                            String newToken = prefs.getString("accessToken", null);
++                            postRpc(url, anonKey, newToken, body);
++                        }
++                    }
++                } catch (Exception e) {
++                    Logger.error("Familia Segura: fallo el reporte nativo de ubicacion", e);
++                }
++            }
++        });
++    }
++
++    private int postRpc(String baseUrl, String anonKey, String token, JSONObject body) {
++        HttpURLConnection conn = null;
++        try {
++            URL u = new URL(baseUrl + "/rest/v1/rpc/report_location");
++            conn = (HttpURLConnection) u.openConnection();
++            conn.setRequestMethod("POST");
++            conn.setRequestProperty("Content-Type", "application/json");
++            conn.setRequestProperty("apikey", anonKey);
++            conn.setRequestProperty("Authorization", "Bearer " + token);
++            conn.setConnectTimeout(15000);
++            conn.setReadTimeout(15000);
++            conn.setDoOutput(true);
++            OutputStream os = conn.getOutputStream();
++            os.write(body.toString().getBytes("UTF-8"));
++            os.close();
++            int status = conn.getResponseCode();
++            if (status >= 400) {
++                Logger.error("Familia Segura: report_location nativo devolvio " + status);
++            }
++            return status;
++        } catch (Exception e) {
++            Logger.error("Familia Segura: error llamando report_location", e);
++            return -1;
++        } finally {
++            if (conn != null) conn.disconnect();
++        }
++    }
++
++    private boolean refreshAuth(String baseUrl, String anonKey, String refreshToken, SharedPreferences prefs) {
++        HttpURLConnection conn = null;
++        try {
++            URL u = new URL(baseUrl + "/auth/v1/token?grant_type=refresh_token");
++            conn = (HttpURLConnection) u.openConnection();
++            conn.setRequestMethod("POST");
++            conn.setRequestProperty("Content-Type", "application/json");
++            conn.setRequestProperty("apikey", anonKey);
++            conn.setConnectTimeout(15000);
++            conn.setReadTimeout(15000);
++            conn.setDoOutput(true);
++            JSONObject body = new JSONObject();
++            body.put("refresh_token", refreshToken);
++            OutputStream os = conn.getOutputStream();
++            os.write(body.toString().getBytes("UTF-8"));
++            os.close();
++
++            int status = conn.getResponseCode();
++            if (status != 200) return false;
++
++            InputStream is = conn.getInputStream();
++            ByteArrayOutputStream bos = new ByteArrayOutputStream();
++            byte[] buf = new byte[1024];
++            int n;
++            while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
++            JSONObject json = new JSONObject(bos.toString("UTF-8"));
++            String newAccess = json.optString("access_token", null);
++            String newRefresh = json.optString("refresh_token", null);
++            if (newAccess == null) return false;
++
++            SharedPreferences.Editor editor = prefs.edit().putString("accessToken", newAccess);
++            if (newRefresh != null) editor.putString("refreshToken", newRefresh);
++            editor.apply();
++            return true;
++        } catch (Exception e) {
++            Logger.error("Familia Segura: fallo renovando la sesion en segundo plano", e);
++            return false;
++        } finally {
++            if (conn != null) conn.disconnect();
++        }
++    }
++
++    private int readBatteryPercent() {
++        try {
++            IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
++            Intent batteryStatus = getApplicationContext().registerReceiver(null, filter);
++            if (batteryStatus == null) return -1;
++            int level = batteryStatus.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
++            int scale = batteryStatus.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
++            if (level < 0 || scale <= 0) return -1;
++            return Math.round(level * 100f / scale);
++        } catch (Exception e) {
++            return -1;
++        }
++    }
+ }

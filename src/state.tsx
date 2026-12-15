@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, ReactNode 
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { registerPush, unregisterPush } from "./lib/push";
-import { startTracking, stopTracking } from "./lib/tracking";
+import { startTracking, stopTracking, syncNativeAuth } from "./lib/tracking";
 
 export type Family = { id: string; name: string; invite_code: string; owner_id: string };
 export type Member = {
@@ -34,8 +34,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { localStorage.setItem("sosSilencioso", silentSos ? "1" : "0"); }, [silentSos]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setReady(true);
+      syncNativeAuth(data.session);
+    });
+    // onAuthStateChange tambien dispara en cada refresco automatico del token (TOKEN_REFRESHED),
+    // asi que esta es tambien la forma de mantener al dia el token que usa el servicio nativo.
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      setSession(s);
+      syncNativeAuth(s);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 

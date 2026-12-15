@@ -89,6 +89,31 @@ async function send(lat: number, lng: number, accuracy?: number, speed?: number 
   flush();
 }
 
+/**
+ * Guarda el token de sesion actual en el almacenamiento nativo de Android (SharedPreferences),
+ * para que el servicio de ubicacion en segundo plano pueda reportar al servidor usando codigo
+ * 100% nativo (sin pasar por el WebView), incluso con la app cerrada del todo. Hay que llamarla
+ * cada vez que la sesion cambia o se refresca, para que el token nunca quede vencido.
+ */
+export async function syncNativeAuth(session: { access_token: string; refresh_token: string; user: { id: string } } | null) {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    if (!session) {
+      await BackgroundGeolocation.clearAuth?.();
+      return;
+    }
+    await BackgroundGeolocation.setAuth?.({
+      url: supabaseUrl,
+      anonKey: supabaseAnonKey,
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+      userId: session.user.id,
+    });
+  } catch (e) {
+    console.warn("syncNativeAuth", e);
+  }
+}
+
 export async function startTracking() {
   if (watcherId || webWatchId !== null) return;
   if (Capacitor.isNativePlatform()) {
