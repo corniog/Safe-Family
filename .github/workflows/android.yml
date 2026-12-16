@@ -44,6 +44,14 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: "Diagnostico: AndroidManifest final (fusionado)"
+        working-directory: android
+        run: |
+          echo "===== manifest-merger-debug-report.txt ====="
+          find app/build/outputs/logs -iname "manifest-merger*" -exec cat {} \; || true
+          echo "===== AndroidManifest.xml fusionado (texto, antes de empaquetar) ====="
+          find app/build/intermediates -iname "AndroidManifest.xml" -path "*ebug*" -exec sh -c 'echo "--- {} ---"; cat "{}"' \;
+
       - uses: actions/upload-artifact@v4
         with:
           name: familia-segura-apk
