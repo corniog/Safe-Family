@@ -32,6 +32,7 @@
         <service
             android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
             android:stopWithTask="false"
+            android:foregroundServiceType="location"
             tools:node="merge" />
 
         <provider

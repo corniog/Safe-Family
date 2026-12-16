@@ -88,7 +88,7 @@ index a92fcf9..827c269 100644
      }
  }
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
-index 6d7392c..247aa0c 100644
+index 6d7392c..f93c78b 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 @@ -3,8 +3,11 @@ package com.equimaps.capacitor_background_geolocation;
@@ -147,7 +147,30 @@ index 6d7392c..247aa0c 100644
          return false;
      }
  
-@@ -111,6 +123,11 @@ public class BackgroundGeolocationService extends Service {
+@@ -76,10 +88,18 @@ public class BackgroundGeolocationService extends Service {
+ 
+     private void promote(Notification notification) {
+         try {
+-            // The 'startForeground' method has been known to fail due to weird
+-            // permission bugs, so we prevent any exceptions from
+-            // crashing the app. See issue #86.
+-            startForeground(NOTIFICATION_ID, notification);
++            // PARCHE (Familia Segura): a partir de Android 14 (API 34) es obligatorio declarar
++            // el tipo de "foreground service" al promoverlo, o startForeground lanza
++            // MissingForegroundServiceTypeException. Como esta excepcion quedaba atrapada aqui
++            // abajo, el servicio nunca llegaba a ser un foreground service valido: por eso
++            // funcionaba con la app abierta (la Activity en si no necesita esa excepcion) pero
++            // se detenia apenas la app pasaba a segundo plano o se cerraba. Este era el motivo
++            // real por el que la ubicacion dejaba de reportarse.
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
++            } else {
++                startForeground(NOTIFICATION_ID, notification);
++            }
+         } catch (Exception exception) {
+             Logger.error("Failed to foreground service", exception);
+         }
+@@ -111,6 +131,11 @@ public class BackgroundGeolocationService extends Service {
                      LocalBroadcastManager.getInstance(
                              getApplicationContext()
                      ).sendBroadcast(intent);
@@ -159,7 +182,7 @@ index 6d7392c..247aa0c 100644
                  }
                  @Override
                  public void onLocationAvailability(LocationAvailability availability) {
-@@ -195,4 +212,139 @@ public class BackgroundGeolocationService extends Service {
+@@ -195,4 +220,139 @@ public class BackgroundGeolocationService extends Service {
              BackgroundGeolocationService.this.stopSelf();
          }
      }
