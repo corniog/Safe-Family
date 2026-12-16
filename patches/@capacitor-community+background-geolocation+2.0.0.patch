@@ -1,8 +1,8 @@
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-index a92fcf9..f44443f 100644
+index a92fcf9..d59f934 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-@@ -12,6 +12,7 @@ import android.content.Context;
+@@ -12,12 +12,14 @@ import android.content.Context;
  import android.content.Intent;
  import android.content.IntentFilter;
  import android.content.ServiceConnection;
@@ -10,7 +10,14 @@ index a92fcf9..f44443f 100644
  import android.content.pm.PackageManager;
  import android.location.Location;
  import android.location.LocationManager;
-@@ -78,6 +79,17 @@ public class BackgroundGeolocation extends Plugin {
+ import android.net.Uri;
+ import android.os.Build;
+ import android.os.IBinder;
++import android.os.PowerManager;
+ import android.provider.Settings;
+ 
+ import com.getcapacitor.JSObject;
+@@ -78,6 +80,17 @@ public class BackgroundGeolocation extends Plugin {
          }
          call.setKeepAlive(true);
  
@@ -28,7 +35,7 @@ index a92fcf9..f44443f 100644
          if (getPermissionState("location") != PermissionState.GRANTED) {
              if (call.getBoolean("requestPermissions", true)) {
                  requestPermissionForAlias("location", call, "locationPermissionsCallback");
-@@ -196,6 +208,44 @@ public class BackgroundGeolocation extends Plugin {
+@@ -196,6 +209,72 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -70,10 +77,38 @@ index a92fcf9..f44443f 100644
 +        call.resolve();
 +    }
 +
++    // PARCHE (Familia Segura): esta es la via OFICIAL de Android (no un truco de fabricante)
++    // para que una app quede exenta de la optimizacion de bateria del sistema con un solo
++    // toque, en vez de que el usuario tenga que ir a buscar el ajuste a mano. Es exactamente
++    // lo que apps como Life360 piden la primera vez que se abren, y suele ser mas confiable
++    // que dejar el ajuste "sin restricciones" puesto a mano, porque algunos fabricantes lo
++    // revierten solos si no quedo marcado por esta via.
++    @PluginMethod()
++    public void requestIgnoreBatteryOptimizations(PluginCall call) {
++        Context ctx = getContext();
++        PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
++        boolean already = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
++        JSObject ret = new JSObject();
++        ret.put("alreadyIgnoring", already);
++        if (already) {
++            call.resolve(ret);
++            return;
++        }
++        try {
++            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
++            intent.setData(Uri.parse("package:" + ctx.getPackageName()));
++            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++            ctx.startActivity(intent);
++        } catch (Exception e) {
++            Logger.error("Familia Segura: no se pudo pedir exencion de bateria", e);
++        }
++        call.resolve(ret);
++    }
++
      @PluginMethod()
      public void openSettings(PluginCall call) {
          Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-@@ -205,6 +255,43 @@ public class BackgroundGeolocation extends Plugin {
+@@ -205,6 +284,43 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -117,7 +152,7 @@ index a92fcf9..f44443f 100644
      // Checks if device-wide location services are disabled
      private static Boolean isLocationEnabled(Context context) {
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-@@ -339,9 +426,10 @@ public class BackgroundGeolocation extends Plugin {
+@@ -339,9 +455,10 @@ public class BackgroundGeolocation extends Plugin {
  
      @Override
      protected void handleOnDestroy() {

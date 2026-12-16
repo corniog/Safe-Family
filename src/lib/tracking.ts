@@ -114,9 +114,26 @@ export async function syncNativeAuth(session: { access_token: string; refresh_to
   }
 }
 
+/**
+ * Pide en un solo toque quedar exenta de la optimizacion de batería de Android: la via
+ * oficial (no un truco de fabricante) para que el sistema no mate la app en segundo plano.
+ * Es lo mismo que piden apps como Life360 la primera vez que se abren.
+ */
+export async function requestIgnoreBatteryOptimizations(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return true;
+  try {
+    const r = await BackgroundGeolocation.requestIgnoreBatteryOptimizations?.();
+    return !!r?.alreadyIgnoring;
+  } catch (e) {
+    console.warn("requestIgnoreBatteryOptimizations", e);
+    return false;
+  }
+}
+
 export async function startTracking() {
   if (watcherId || webWatchId !== null) return;
   if (Capacitor.isNativePlatform()) {
+    requestIgnoreBatteryOptimizations();
     watcherId = await BackgroundGeolocation.addWatcher(
       {
         backgroundTitle: "Familia Segura",

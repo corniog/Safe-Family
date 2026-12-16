@@ -3,7 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { supabase } from "../lib/supabase";
 import PlacePicker from "../components/PlacePicker";
 import { useApp } from "../state";
-import { openBatteryOptimizationSettings } from "../lib/tracking";
+import { openBatteryOptimizationSettings, requestIgnoreBatteryOptimizations } from "../lib/tracking";
 
 export default function FamilyPage() {
   const { family, families, members, me, isAdmin, session, invitations, refresh, setFamilyId, silentSos, setSilentSos } = useApp();
@@ -138,16 +138,22 @@ export default function FamilyPage() {
               <h3>Ubicación en segundo plano</h3>
               <p className="muted">
                 Para que la ubicación se siga actualizando aunque cierres la app del todo (no solo al minimizarla),
-                en muchos celulares (Xiaomi, Samsung, Huawei, Oppo, Vivo) no alcanza con los permisos normales:
-                hay que activar un ajuste propio del fabricante.
+                Android necesita confirmar que esta app no se quede dormida en segundo plano.
               </p>
-              <button type="button" className="primary" onClick={() => openBatteryOptimizationSettings()}>
-                🔋 Abrir ajuste de batería del fabricante
+              <button type="button" className="primary" onClick={() => requestIgnoreBatteryOptimizations()}>
+                🔋 Permitir que corra sin restricciones de batería
               </button>
               <p className="muted">
-                Ahí busca esta app y actívale <strong>"inicio automático"</strong> o <strong>"sin restricciones"</strong> según
-                lo que te muestre. Además, en Samsung: abre la pantalla de apps recientes (el botón cuadrado), busca esta app
-                y toca el <strong>candado 🔒</strong> en su tarjeta para que no se cierre al deslizarla.
+                Te va a aparecer un cartel del propio sistema (no un ajuste que tengas que buscar) — toca "Permitir".
+                Si ya lo habías aceptado antes, este botón no hace nada nuevo.
+              </p>
+              <button type="button" className="link" onClick={() => openBatteryOptimizationSettings()}>
+                En algunos celulares (Xiaomi, Huawei, Oppo, Vivo) hace falta un paso más →
+              </button>
+              <p className="muted">
+                Ahí busca esta app y actívale <strong>"inicio automático"</strong>. En Samsung, además, abre la pantalla de
+                apps recientes (el botón cuadrado), busca esta app y toca el <strong>candado 🔒</strong> en su tarjeta para
+                que no se cierre al deslizarla.
               </p>
             </>
           )}
