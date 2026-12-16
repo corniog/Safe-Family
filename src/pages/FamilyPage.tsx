@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { supabase } from "../lib/supabase";
 import PlacePicker from "../components/PlacePicker";
 import { useApp } from "../state";
+import { openBatteryOptimizationSettings } from "../lib/tracking";
 
 export default function FamilyPage() {
   const { family, families, members, me, isAdmin, session, invitations, refresh, setFamilyId, silentSos, setSilentSos } = useApp();
@@ -130,6 +132,25 @@ export default function FamilyPage() {
           <label className="check">
             <input type="checkbox" checked={me?.share_location ?? true} onChange={toggleShare} /> Compartir mi ubicación con esta familia
           </label>
+
+          {Capacitor.isNativePlatform() && (
+            <>
+              <h3>Ubicación en segundo plano</h3>
+              <p className="muted">
+                Para que la ubicación se siga actualizando aunque cierres la app del todo (no solo al minimizarla),
+                en muchos celulares (Xiaomi, Samsung, Huawei, Oppo, Vivo) no alcanza con los permisos normales:
+                hay que activar un ajuste propio del fabricante.
+              </p>
+              <button type="button" className="primary" onClick={() => openBatteryOptimizationSettings()}>
+                🔋 Abrir ajuste de batería del fabricante
+              </button>
+              <p className="muted">
+                Ahí busca esta app y actívale <strong>"inicio automático"</strong> o <strong>"sin restricciones"</strong> según
+                lo que te muestre. Además, en Samsung: abre la pantalla de apps recientes (el botón cuadrado), busca esta app
+                y toca el <strong>candado 🔒</strong> en su tarjeta para que no se cierre al deslizarla.
+              </p>
+            </>
+          )}
 
           <h3>Mis ajustes del SOS</h3>
           <label className="check">

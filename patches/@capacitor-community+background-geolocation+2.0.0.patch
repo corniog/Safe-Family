@@ -1,5 +1,5 @@
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-index a92fcf9..827c269 100644
+index a92fcf9..f44443f 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 @@ -12,6 +12,7 @@ import android.content.Context;
@@ -73,7 +73,51 @@ index a92fcf9..827c269 100644
      @PluginMethod()
      public void openSettings(PluginCall call) {
          Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-@@ -339,9 +389,10 @@ public class BackgroundGeolocation extends Plugin {
+@@ -205,6 +255,43 @@ public class BackgroundGeolocation extends Plugin {
+         call.resolve();
+     }
+ 
++    // PARCHE (Familia Segura): en Samsung, Xiaomi y similares, "optimizacion de bateria:
++    // sin restricciones" NO alcanza para que un servicio sobreviva a que el usuario cierre
++    // la app deslizandola en "recientes": esos fabricantes tienen su propio administrador de
++    // tareas/memoria que mata el proceso igual, salvo que la app este tambien en la lista de
++    // "inicio automatico" (Xiaomi) o excluida de "aplicaciones durmientes" (Samsung). Como no
++    // hay permiso ni API publica para activarlo por codigo, se intenta abrir directamente la
++    // pantalla del fabricante donde el usuario lo activa a mano; si no existe (otra marca u
++    // otra version), se cae a la pantalla comun de ajustes de la app.
++    @PluginMethod()
++    public void openBatteryOptimizationSettings(PluginCall call) {
++        Context ctx = getContext();
++        String[][] candidates = new String[][]{
++                // Xiaomi / MIUI: Seguridad > Permisos > Inicio automatico
++                {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
++                // Samsung: Cuidado del dispositivo > Bateria > esta app
++                {"com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"},
++                {"com.samsung.android.sm", "com.samsung.android.sm.ui.battery.BatteryActivity"},
++                // Huawei / Honor: Administrador de telefono > Inicio de apps
++                {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
++                // Oppo / Realme
++                {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
++                // Vivo
++                {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
++        };
++        for (String[] c : candidates) {
++            try {
++                Intent intent = new Intent();
++                intent.setComponent(new ComponentName(c[0], c[1]));
++                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++                ctx.startActivity(intent);
++                call.resolve();
++                return;
++            } catch (Exception ignore) { /* esta marca no tiene esta pantalla, se prueba la siguiente */ }
++        }
++        openSettings(call);
++    }
++
+     // Checks if device-wide location services are disabled
+     private static Boolean isLocationEnabled(Context context) {
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+@@ -339,9 +426,10 @@ public class BackgroundGeolocation extends Plugin {
  
      @Override
      protected void handleOnDestroy() {

@@ -145,6 +145,22 @@ export async function startTracking() {
   }
 }
 
+/**
+ * Abre la pantalla de "inicio automatico"/batería propia del fabricante (Xiaomi, Samsung,
+ * Huawei, Oppo, Vivo), que es un ajuste aparte de "optimización de batería: sin restricciones"
+ * y que en muchos celulares es indispensable para que el seguimiento no se detenga cuando se
+ * cierra la app del todo. Si el fabricante no tiene esa pantalla, abre los ajustes normales
+ * de la app.
+ */
+export async function openBatteryOptimizationSettings() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await BackgroundGeolocation.openBatteryOptimizationSettings?.();
+  } catch (e) {
+    console.warn("openBatteryOptimizationSettings", e);
+  }
+}
+
 export async function stopTracking() {
   if (watcherId) { await BackgroundGeolocation.removeWatcher({ id: watcherId }); watcherId = null; }
   if (webWatchId !== null) { navigator.geolocation.clearWatch(webWatchId); webWatchId = null; }
