@@ -1,5 +1,5 @@
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-index a92fcf9..d59f934 100644
+index a92fcf9..505c642 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 @@ -12,12 +12,14 @@ import android.content.Context;
@@ -35,7 +35,7 @@ index a92fcf9..d59f934 100644
          if (getPermissionState("location") != PermissionState.GRANTED) {
              if (call.getBoolean("requestPermissions", true)) {
                  requestPermissionForAlias("location", call, "locationPermissionsCallback");
-@@ -196,6 +209,72 @@ public class BackgroundGeolocation extends Plugin {
+@@ -196,6 +209,88 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -105,10 +105,26 @@ index a92fcf9..d59f934 100644
 +        call.resolve(ret);
 +    }
 +
++    // PARCHE (Familia Segura): devuelve el rastro del ultimo intento de reporte nativo
++    // (guardado por BackgroundGeolocationService), para poder ver desde la app si el envio
++    // en segundo plano esta funcionando y, si no, por que, sin necesitar conectar el celular
++    // a una computadora.
++    @PluginMethod()
++    public void getDiagnostics(PluginCall call) {
++        SharedPreferences prefs = getContext().getSharedPreferences("familia_segura_auth", Context.MODE_PRIVATE);
++        JSObject ret = new JSObject();
++        ret.put("hasAuth", prefs.getString("accessToken", null) != null);
++        ret.put("lastAttemptAt", prefs.getString("diagAt", null));
++        ret.put("lastOutcome", prefs.getString("diagOutcome", null));
++        ret.put("lastStatus", prefs.getInt("diagStatus", 0));
++        ret.put("lastNote", prefs.getString("diagNote", null));
++        call.resolve(ret);
++    }
++
      @PluginMethod()
      public void openSettings(PluginCall call) {
          Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-@@ -205,6 +284,43 @@ public class BackgroundGeolocation extends Plugin {
+@@ -205,6 +300,43 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -152,7 +168,7 @@ index a92fcf9..d59f934 100644
      // Checks if device-wide location services are disabled
      private static Boolean isLocationEnabled(Context context) {
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-@@ -339,9 +455,10 @@ public class BackgroundGeolocation extends Plugin {
+@@ -339,9 +471,10 @@ public class BackgroundGeolocation extends Plugin {
  
      @Override
      protected void handleOnDestroy() {
@@ -167,7 +183,7 @@ index a92fcf9..d59f934 100644
      }
  }
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
-index 6d7392c..1ea04a0 100644
+index 6d7392c..74b7f81 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 @@ -3,8 +3,11 @@ package com.equimaps.capacitor_background_geolocation;
@@ -322,7 +338,7 @@ index 6d7392c..1ea04a0 100644
                      } else {
                          promote(notification);
                      }
-@@ -195,4 +262,139 @@ public class BackgroundGeolocationService extends Service {
+@@ -195,4 +262,175 @@ public class BackgroundGeolocationService extends Service {
              BackgroundGeolocationService.this.stopSelf();
          }
      }
@@ -336,16 +352,34 @@ index 6d7392c..1ea04a0 100644
 +    private static final String PREFS_NAME = "familia_segura_auth";
 +    private static final ExecutorService httpExecutor = Executors.newSingleThreadExecutor();
 +
++    // PARCHE (Familia Segura): guarda un rastro minimo de cada intento (exito o fallo) para
++    // poder ver, sin conectar el celular a una computadora, si el envio en segundo plano
++    // realmente esta funcionando o por que esta fallando (ej. sesion vencida sin poder
++    // renovarse). Lo lee BackgroundGeolocation.getDiagnostics() desde la app.
++    private void saveDiag(SharedPreferences prefs, String outcome, int status, String note) {
++        try {
++            SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
++            iso.setTimeZone(TimeZone.getTimeZone("UTC"));
++            prefs.edit()
++                    .putString("diagAt", iso.format(new Date()))
++                    .putString("diagOutcome", outcome)
++                    .putInt("diagStatus", status)
++                    .putString("diagNote", note == null ? "" : note)
++                    .apply();
++        } catch (Exception ignore) {}
++    }
++
 +    private void reportToServer(final Location location) {
 +        httpExecutor.execute(new Runnable() {
 +            @Override
 +            public void run() {
++                SharedPreferences prefs = getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 +                try {
-+                    SharedPreferences prefs = getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 +                    String url = prefs.getString("url", null);
 +                    String anonKey = prefs.getString("anonKey", null);
 +                    String accessToken = prefs.getString("accessToken", null);
 +                    if (url == null || anonKey == null || accessToken == null) {
++                        saveDiag(prefs, "sin_sesion", 0, "La app nunca guardo credenciales (setAuth)");
 +                        return; // la app aun no inicio sesion / no llamo a setAuth
 +                    }
 +
@@ -366,13 +400,31 @@ index 6d7392c..1ea04a0 100644
 +                        // El token de sesion vencio mientras la app estaba cerrada; se renueva
 +                        // con el refresh_token guardado y se reintenta una vez.
 +                        String refreshToken = prefs.getString("refreshToken", null);
-+                        if (refreshToken != null && refreshAuth(url, anonKey, refreshToken, prefs)) {
-+                            String newToken = prefs.getString("accessToken", null);
-+                            postRpc(url, anonKey, newToken, body);
++                        if (refreshToken == null) {
++                            saveDiag(prefs, "error", 401, "Token vencido y no hay refreshToken guardado");
++                            return;
 +                        }
++                        if (refreshAuth(url, anonKey, refreshToken, prefs)) {
++                            String newToken = prefs.getString("accessToken", null);
++                            int retryStatus = postRpc(url, anonKey, newToken, body);
++                            if (retryStatus >= 200 && retryStatus < 300) {
++                                saveDiag(prefs, "ok_tras_renovar", retryStatus, null);
++                            } else {
++                                saveDiag(prefs, "error", retryStatus, "Fallo incluso despues de renovar la sesion");
++                            }
++                        } else {
++                            saveDiag(prefs, "error", 401, "No se pudo renovar la sesion (refresh_token invalido/vencido)");
++                        }
++                        return;
++                    }
++                    if (status >= 200 && status < 300) {
++                        saveDiag(prefs, "ok", status, null);
++                    } else {
++                        saveDiag(prefs, "error", status, "report_location devolvio un error");
 +                    }
 +                } catch (Exception e) {
 +                    Logger.error("Familia Segura: fallo el reporte nativo de ubicacion", e);
++                    saveDiag(prefs, "excepcion", -1, e.getClass().getSimpleName() + ": " + e.getMessage());
 +                }
 +            }
 +        });

@@ -3,8 +3,16 @@ import { Capacitor } from "@capacitor/core";
 import { supabase } from "../lib/supabase";
 import PlacePicker from "../components/PlacePicker";
 import { useApp } from "../state";
-import { openBatteryOptimizationSettings, requestIgnoreBatteryOptimizations, openAppSettings } from "../lib/tracking";
+import { openBatteryOptimizationSettings, requestIgnoreBatteryOptimizations, openAppSettings, getNativeDiagnostics, type NativeDiag } from "../lib/tracking";
 import { registerPush, pushStatus } from "../lib/push";
+
+const timeAgo = (iso: string) => {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "hace un momento";
+  if (s < 3600) return `hace ${Math.round(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
+  return `hace ${Math.round(s / 86400)} días`;
+};
 
 export default function FamilyPage() {
   const { family, families, members, me, isAdmin, session, invitations, refresh, setFamilyId, silentSos, setSilentSos } = useApp();
@@ -18,12 +26,21 @@ export default function FamilyPage() {
   const [gName, setGName] = useState("");
   const [places, setPlaces] = useState<any[]>([]);
   const [push, setPush] = useState<{ permission: string; tokenSaved: boolean } | null>(null);
+  const [diag, setDiag] = useState<NativeDiag | null>(null);
 
   async function loadPushStatus() {
     if (!session) return;
     setPush(await pushStatus(session.user.id));
   }
   useEffect(() => { loadPushStatus(); }, [session?.user.id]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const load = () => getNativeDiagnostics().then(setDiag);
+    load();
+    const t = setInterval(load, 20000);
+    return () => clearInterval(t);
+  }, []);
 
   async function activatePush() {
     if (!session) return;
@@ -193,6 +210,26 @@ export default function FamilyPage() {
                 apps recientes (el botón cuadrado), busca esta app y toca el <strong>candado 🔒</strong> en su tarjeta para
                 que no se cierre al deslizarla.
               </p>
+
+              <h3>Diagnóstico del envío en segundo plano</h3>
+              {!diag ? (
+                <p className="muted">Cargando…</p>
+              ) : !diag.hasAuth ? (
+                <p className="muted">⚠️ El servicio en segundo plano todavía no tiene guardada tu sesión. Cierra y abre la app una vez más.</p>
+              ) : !diag.lastAttemptAt ? (
+                <p className="muted">Aún no se ha registrado ningún intento de envío en segundo plano (recién instalada, o el GPS no se activó todavía).</p>
+              ) : (
+                <p className="muted">
+                  Último intento: {new Date(diag.lastAttemptAt).toLocaleString()} ({timeAgo(diag.lastAttemptAt)}) —{" "}
+                  {diag.lastOutcome === "ok" || diag.lastOutcome === "ok_tras_renovar" ? (
+                    <strong>✅ exitoso</strong>
+                  ) : (
+                    <strong>❌ falló ({diag.lastOutcome}{diag.lastStatus ? `, código ${diag.lastStatus}` : ""})</strong>
+                  )}
+                  {diag.lastNote ? <> — {diag.lastNote}</> : null}
+                </p>
+              )}
+              <button type="button" className="link" onClick={() => getNativeDiagnostics().then(setDiag)}>Actualizar diagnóstico</button>
             </>
           )}
 

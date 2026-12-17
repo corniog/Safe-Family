@@ -188,6 +188,29 @@ export async function openAppSettings() {
   }
 }
 
+export type NativeDiag = {
+  hasAuth: boolean;
+  lastAttemptAt: string | null;
+  lastOutcome: string | null;
+  lastStatus: number;
+  lastNote: string | null;
+};
+
+/**
+ * Trae el rastro del último intento de envío en segundo plano hecho por el servicio nativo
+ * (no por la app), para poder ver si realmente está reportando y, si no, por qué, sin
+ * necesitar conectar el celular a una computadora.
+ */
+export async function getNativeDiagnostics(): Promise<NativeDiag | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    return await BackgroundGeolocation.getDiagnostics?.();
+  } catch (e) {
+    console.warn("getNativeDiagnostics", e);
+    return null;
+  }
+}
+
 export async function stopTracking() {
   if (watcherId) { await BackgroundGeolocation.removeWatcher({ id: watcherId }); watcherId = null; }
   if (webWatchId !== null) { navigator.geolocation.clearWatch(webWatchId); webWatchId = null; }
