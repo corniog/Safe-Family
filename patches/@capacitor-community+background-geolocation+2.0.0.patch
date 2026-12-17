@@ -167,7 +167,7 @@ index a92fcf9..d59f934 100644
      }
  }
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
-index 6d7392c..f93c78b 100644
+index 6d7392c..1ea04a0 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 @@ -3,8 +3,11 @@ package com.equimaps.capacitor_background_geolocation;
@@ -182,7 +182,7 @@ index 6d7392c..f93c78b 100644
  import android.os.Binder;
  import android.os.Build;
  import android.os.IBinder;
-@@ -17,7 +20,20 @@ import com.google.android.gms.location.LocationRequest;
+@@ -17,7 +20,25 @@ import com.google.android.gms.location.LocationRequest;
  import com.google.android.gms.location.LocationResult;
  import com.google.android.gms.location.LocationServices;
  
@@ -200,10 +200,52 @@ index 6d7392c..f93c78b 100644
 +import java.util.TimeZone;
 +import java.util.concurrent.ExecutorService;
 +import java.util.concurrent.Executors;
++import java.util.concurrent.ScheduledExecutorService;
++import java.util.concurrent.ScheduledFuture;
++import java.util.concurrent.TimeUnit;
++
++import com.google.android.gms.tasks.OnSuccessListener;
  
  import androidx.localbroadcastmanager.content.LocalBroadcastManager;
  
-@@ -48,17 +64,13 @@ public class BackgroundGeolocationService extends Service {
+@@ -43,22 +64,50 @@ public class BackgroundGeolocationService extends Service {
+     // Insertion-ordered, so that the most recently added watcher is known.
+     private LinkedHashSet<Watcher> watchers = new LinkedHashSet<Watcher>();
+ 
++    // PARCHE (Familia Segura): "latido" periodico. El reporte normal solo se dispara cuando
++    // llega una posicion nueva de GPS (y ademas se movio lo suficiente), asi que si la persona
++    // esta quieta (o esta en un lugar con mala señal, como dentro de un aeropuerto) puede pasar
++    // mucho rato sin que se reporte nada, y la hora de "ultima vez" se ve vieja aunque todo este
++    // bien. Life360 evita esto reportando igual cada cierto tiempo aunque no haya movimiento;
++    // aqui se hace lo mismo cada HEARTBEAT_MINUTES, reusando la ultima posicion conocida.
++    private static final long HEARTBEAT_MINUTES = 3;
++    private ScheduledExecutorService heartbeatExecutor;
++    private ScheduledFuture<?> heartbeatTask;
++
++    private void startHeartbeat(final FusedLocationProviderClient client) {
++        if (heartbeatTask != null) return; // ya hay uno corriendo
++        if (heartbeatExecutor == null) heartbeatExecutor = Executors.newSingleThreadScheduledExecutor();
++        heartbeatTask = heartbeatExecutor.scheduleWithFixedDelay(new Runnable() {
++            @Override
++            public void run() {
++                try {
++                    client.getLastLocation().addOnSuccessListener(new OnSuccessListener<Location>() {
++                        @Override
++                        public void onSuccess(Location location) {
++                            if (location != null) reportToServer(location);
++                        }
++                    });
++                } catch (SecurityException ignore) {}
++            }
++        }, HEARTBEAT_MINUTES, HEARTBEAT_MINUTES, TimeUnit.MINUTES);
++    }
++
++    private void stopHeartbeat() {
++        if (heartbeatTask != null) { heartbeatTask.cancel(false); heartbeatTask = null; }
++    }
++
+     @Override
+     public IBinder onBind(Intent intent) {
          return binder;
      }
  
@@ -226,7 +268,7 @@ index 6d7392c..f93c78b 100644
          return false;
      }
  
-@@ -76,10 +88,18 @@ public class BackgroundGeolocationService extends Service {
+@@ -76,10 +125,18 @@ public class BackgroundGeolocationService extends Service {
  
      private void promote(Notification notification) {
          try {
@@ -249,7 +291,7 @@ index 6d7392c..f93c78b 100644
          } catch (Exception exception) {
              Logger.error("Failed to foreground service", exception);
          }
-@@ -111,6 +131,11 @@ public class BackgroundGeolocationService extends Service {
+@@ -111,6 +168,11 @@ public class BackgroundGeolocationService extends Service {
                      LocalBroadcastManager.getInstance(
                              getApplicationContext()
                      ).sendBroadcast(intent);
@@ -261,7 +303,26 @@ index 6d7392c..f93c78b 100644
                  }
                  @Override
                  public void onLocationAvailability(LocationAvailability availability) {
-@@ -195,4 +220,139 @@ public class BackgroundGeolocationService extends Service {
+@@ -148,6 +210,10 @@ public class BackgroundGeolocationService extends Service {
+             if (backgroundNotification != null) {
+                 promote(backgroundNotification);
+             }
++
++            // PARCHE (Familia Segura): arranca el "latido" periodico junto con el primer
++            // watcher, para que la ubicacion se siga refrescando aunque la persona no se mueva.
++            startHeartbeat(client);
+         }
+ 
+         void removeWatcher(String id) {
+@@ -162,6 +228,7 @@ public class BackgroundGeolocationService extends Service {
+                     Notification notification = getNotification();
+                     if (notification == null) {
+                         stopForeground(true);
++                        stopHeartbeat(); // PARCHE (Familia Segura): sin watchers, no hay por que seguir latiendo
+                     } else {
+                         promote(notification);
+                     }
+@@ -195,4 +262,139 @@ public class BackgroundGeolocationService extends Service {
              BackgroundGeolocationService.this.stopSelf();
          }
      }
