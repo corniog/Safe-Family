@@ -188,18 +188,15 @@ export async function openAppSettings() {
   }
 }
 
-export type NativeDiag = {
-  hasAuth: boolean;
-  lastAttemptAt: string | null;
-  lastOutcome: string | null;
-  lastStatus: number;
-  lastNote: string | null;
-};
+export type NativeDiagEntry = { at: string; outcome: string; status: number; note: string };
+export type NativeDiag = { hasAuth: boolean; log: NativeDiagEntry[] };
 
 /**
- * Trae el rastro del último intento de envío en segundo plano hecho por el servicio nativo
- * (no por la app), para poder ver si realmente está reportando y, si no, por qué, sin
- * necesitar conectar el celular a una computadora.
+ * Trae el historial de los últimos intentos de envío en segundo plano hechos por el servicio
+ * nativo (no por la app), para poder ver si realmente está reportando y, si no, por qué, sin
+ * necesitar conectar el celular a una computadora. Es un historial (no solo el último intento)
+ * a propósito: abrir la app para mirarlo ya dispara un envío nuevo, así que si solo se guardara
+ * el último, se taparía justo el rastro de lo que pasó antes de abrirla.
  */
 export async function getNativeDiagnostics(): Promise<NativeDiag | null> {
   if (!Capacitor.isNativePlatform()) return null;

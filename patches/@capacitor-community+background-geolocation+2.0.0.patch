@@ -1,5 +1,5 @@
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-index a92fcf9..505c642 100644
+index a92fcf9..a1e9484 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 @@ -12,12 +12,14 @@ import android.content.Context;
@@ -35,7 +35,7 @@ index a92fcf9..505c642 100644
          if (getPermissionState("location") != PermissionState.GRANTED) {
              if (call.getBoolean("requestPermissions", true)) {
                  requestPermissionForAlias("location", call, "locationPermissionsCallback");
-@@ -196,6 +209,88 @@ public class BackgroundGeolocation extends Plugin {
+@@ -196,6 +209,89 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -114,17 +114,18 @@ index a92fcf9..505c642 100644
 +        SharedPreferences prefs = getContext().getSharedPreferences("familia_segura_auth", Context.MODE_PRIVATE);
 +        JSObject ret = new JSObject();
 +        ret.put("hasAuth", prefs.getString("accessToken", null) != null);
-+        ret.put("lastAttemptAt", prefs.getString("diagAt", null));
-+        ret.put("lastOutcome", prefs.getString("diagOutcome", null));
-+        ret.put("lastStatus", prefs.getInt("diagStatus", 0));
-+        ret.put("lastNote", prefs.getString("diagNote", null));
++        try {
++            ret.put("log", new org.json.JSONArray(prefs.getString("diagLog", "[]")));
++        } catch (Exception e) {
++            ret.put("log", new org.json.JSONArray());
++        }
 +        call.resolve(ret);
 +    }
 +
      @PluginMethod()
      public void openSettings(PluginCall call) {
          Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-@@ -205,6 +300,43 @@ public class BackgroundGeolocation extends Plugin {
+@@ -205,6 +301,43 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -168,7 +169,7 @@ index a92fcf9..505c642 100644
      // Checks if device-wide location services are disabled
      private static Boolean isLocationEnabled(Context context) {
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-@@ -339,9 +471,10 @@ public class BackgroundGeolocation extends Plugin {
+@@ -339,9 +472,10 @@ public class BackgroundGeolocation extends Plugin {
  
      @Override
      protected void handleOnDestroy() {
@@ -183,7 +184,7 @@ index a92fcf9..505c642 100644
      }
  }
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
-index 6d7392c..74b7f81 100644
+index 6d7392c..a395374 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocationService.java
 @@ -3,8 +3,11 @@ package com.equimaps.capacitor_background_geolocation;
@@ -338,7 +339,7 @@ index 6d7392c..74b7f81 100644
                      } else {
                          promote(notification);
                      }
-@@ -195,4 +262,175 @@ public class BackgroundGeolocationService extends Service {
+@@ -195,4 +262,194 @@ public class BackgroundGeolocationService extends Service {
              BackgroundGeolocationService.this.stopSelf();
          }
      }
@@ -356,16 +357,35 @@ index 6d7392c..74b7f81 100644
 +    // poder ver, sin conectar el celular a una computadora, si el envio en segundo plano
 +    // realmente esta funcionando o por que esta fallando (ej. sesion vencida sin poder
 +    // renovarse). Lo lee BackgroundGeolocation.getDiagnostics() desde la app.
++    // PARCHE (Familia Segura): se guarda un HISTORIAL (no solo el ultimo intento), porque
++    // justo el caso mas importante de revisar es cuando el envio quedo pegado durante un
++    // buen rato: si solo se guardara el ultimo intento, apenas se abre la app para mirar el
++    // diagnostico se dispara un envio nuevo (exitoso) que tapa el rastro de lo que paso
++    // ANTES de abrirla, que es justo lo que se necesita ver.
++    private static final int DIAG_MAX = 15;
++
 +    private void saveDiag(SharedPreferences prefs, String outcome, int status, String note) {
 +        try {
 +            SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
 +            iso.setTimeZone(TimeZone.getTimeZone("UTC"));
-+            prefs.edit()
-+                    .putString("diagAt", iso.format(new Date()))
-+                    .putString("diagOutcome", outcome)
-+                    .putInt("diagStatus", status)
-+                    .putString("diagNote", note == null ? "" : note)
-+                    .apply();
++
++            JSONObject entry = new JSONObject();
++            entry.put("at", iso.format(new Date()));
++            entry.put("outcome", outcome);
++            entry.put("status", status);
++            entry.put("note", note == null ? "" : note);
++
++            org.json.JSONArray log;
++            try {
++                log = new org.json.JSONArray(prefs.getString("diagLog", "[]"));
++            } catch (Exception e) {
++                log = new org.json.JSONArray();
++            }
++            log.put(entry);
++            // Se queda solo con los ultimos DIAG_MAX, descartando los mas viejos.
++            while (log.length() > DIAG_MAX) log.remove(0);
++
++            prefs.edit().putString("diagLog", log.toString()).apply();
 +        } catch (Exception ignore) {}
 +    }
 +

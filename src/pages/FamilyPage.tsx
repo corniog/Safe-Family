@@ -212,22 +212,31 @@ export default function FamilyPage() {
               </p>
 
               <h3>Diagnóstico del envío en segundo plano</h3>
+              <p className="muted">
+                Esto se guarda en este teléfono, no en el tuyo: solo sirve si lo revisa la persona dueña de este celular
+                (o alguien con acceso a él). Muestra el historial completo, así que aunque abrir la app agregue un intento
+                nuevo arriba, los intentos de <strong>antes</strong> de abrirla siguen quedando abajo para revisar.
+              </p>
               {!diag ? (
                 <p className="muted">Cargando…</p>
               ) : !diag.hasAuth ? (
-                <p className="muted">⚠️ El servicio en segundo plano todavía no tiene guardada tu sesión. Cierra y abre la app una vez más.</p>
-              ) : !diag.lastAttemptAt ? (
+                <p className="muted">⚠️ El servicio en segundo plano todavía no tiene guardada la sesión. Cierra y abre la app una vez más.</p>
+              ) : diag.log.length === 0 ? (
                 <p className="muted">Aún no se ha registrado ningún intento de envío en segundo plano (recién instalada, o el GPS no se activó todavía).</p>
               ) : (
-                <p className="muted">
-                  Último intento: {new Date(diag.lastAttemptAt).toLocaleString()} ({timeAgo(diag.lastAttemptAt)}) —{" "}
-                  {diag.lastOutcome === "ok" || diag.lastOutcome === "ok_tras_renovar" ? (
-                    <strong>✅ exitoso</strong>
-                  ) : (
-                    <strong>❌ falló ({diag.lastOutcome}{diag.lastStatus ? `, código ${diag.lastStatus}` : ""})</strong>
-                  )}
-                  {diag.lastNote ? <> — {diag.lastNote}</> : null}
-                </p>
+                <div className="diag-log">
+                  {[...diag.log].reverse().map((e, i) => (
+                    <p className="muted" key={i}>
+                      {new Date(e.at).toLocaleString()} ({timeAgo(e.at)}) —{" "}
+                      {e.outcome === "ok" || e.outcome === "ok_tras_renovar" ? (
+                        <strong>✅ exitoso</strong>
+                      ) : (
+                        <strong>❌ falló ({e.outcome}{e.status ? `, código ${e.status}` : ""})</strong>
+                      )}
+                      {e.note ? <> — {e.note}</> : null}
+                    </p>
+                  ))}
+                </div>
               )}
               <button type="button" className="link" onClick={() => getNativeDiagnostics().then(setDiag)}>Actualizar diagnóstico</button>
             </>
