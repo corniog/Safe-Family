@@ -3,7 +3,8 @@ import { Capacitor } from "@capacitor/core";
 import { supabase } from "../lib/supabase";
 import PlacePicker from "../components/PlacePicker";
 import { useApp } from "../state";
-import { openBatteryOptimizationSettings, requestIgnoreBatteryOptimizations } from "../lib/tracking";
+import { openBatteryOptimizationSettings, requestIgnoreBatteryOptimizations, openAppSettings } from "../lib/tracking";
+import { registerPush, pushStatus } from "../lib/push";
 
 export default function FamilyPage() {
   const { family, families, members, me, isAdmin, session, invitations, refresh, setFamilyId, silentSos, setSilentSos } = useApp();
@@ -16,6 +17,19 @@ export default function FamilyPage() {
   const [groups, setGroups] = useState<any[]>([]);
   const [gName, setGName] = useState("");
   const [places, setPlaces] = useState<any[]>([]);
+  const [push, setPush] = useState<{ permission: string; tokenSaved: boolean } | null>(null);
+
+  async function loadPushStatus() {
+    if (!session) return;
+    setPush(await pushStatus(session.user.id));
+  }
+  useEffect(() => { loadPushStatus(); }, [session?.user.id]);
+
+  async function activatePush() {
+    if (!session) return;
+    await registerPush(session.user.id);
+    setTimeout(loadPushStatus, 1500); // deja tiempo a que llegue el token y se guarde
+  }
 
   async function loadExtras() {
     if (!family) return;
@@ -135,6 +149,30 @@ export default function FamilyPage() {
 
           {Capacitor.isNativePlatform() && (
             <>
+              <h3>Notificaciones (SOS, mensajes, lugares)</h3>
+              {push?.permission === "granted" && push.tokenSaved ? (
+                <p className="muted">✅ Activas: este teléfono va a sonar y avisar con SOS, mensajes y entradas/salidas de lugares.</p>
+              ) : push?.permission === "granted" && !push.tokenSaved ? (
+                <p className="muted">⚠️ El permiso está dado pero falta guardar el token. Toca el botón para reintentar.</p>
+              ) : (
+                <p className="muted">
+                  ❌ Sin esto <strong>no vas a recibir ningún aviso</strong> (ni de SOS, ni mensajes, ni al entrar/salir de un lugar),
+                  aunque la app no muestre ningún error. Normalmente pasa porque el permiso de notificaciones quedó rechazado.
+                </p>
+              )}
+              <button type="button" className="primary" onClick={activatePush}>
+                🔔 Activar notificaciones
+              </button>
+              {push && push.permission !== "granted" && push.permission !== "prompt" && (
+                <>
+                  {" "}
+                  <button type="button" className="link" onClick={() => openAppSettings()}>
+                    Ya lo rechacé antes, abrir ajustes →
+                  </button>
+                  <p className="muted">Ahí entra a "Notificaciones" y actívalas a mano.</p>
+                </>
+              )}
+
               <h3>Ubicación en segundo plano</h3>
               <p className="muted">
                 Para que la ubicación se siga actualizando aunque cierres la app del todo (no solo al minimizarla),

@@ -3,11 +3,17 @@ import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "./supabase";
 
 // Registra el token FCM del telefono (solo en la APK). En la web no se usa push nativo.
-export async function registerPush(userId: string) {
-  if (!Capacitor.isNativePlatform()) return;
+// Devuelve el estado del permiso, para poder avisar en pantalla si quedo sin activar
+// (si el permiso de notificaciones queda denegado, SOS/mensajes/avisos de lugar no suenan
+// ni avisan nada, sin ningun error visible, asi que hay que mostrarlo explicitamente).
+export async function registerPush(userId: string): Promise<string> {
+  if (!Capacitor.isNativePlatform()) return "web";
   let perm = await PushNotifications.checkPermissions();
-  if (perm.receive === "prompt") perm = await PushNotifications.requestPermissions();
-  if (perm.receive !== "granted") return;
+  if (perm.receive === "prompt" || perm.receive === "prompt-with-rationale") perm = await PushNotifications.requestPermissions();
+  if (perm.receive !== "granted") {
+    console.warn("registerPush: permiso de notificaciones no concedido:", perm.receive);
+    return perm.receive;
+  }
 
   // Nombres "_v2": un canal de Android queda fijo con el sonido que tenía la primera vez que se creo,
   // aunque el codigo cambie despues. Si alguna vez hay que tocar sonido/vibracion de nuevo, hay que
@@ -30,9 +36,18 @@ export async function registerPush(userId: string) {
   });
   await PushNotifications.addListener("registrationError", (e) => console.warn("push", e));
   await PushNotifications.register();
+  return "granted";
 }
 
 export async function unregisterPush() {
   if (!Capacitor.isNativePlatform()) return;
   await PushNotifications.removeAllListeners().catch(() => {});
+}
+
+/** Para mostrar en pantalla si las notificaciones estan realmente activas y con token guardado. */
+export async function pushStatus(userId: string): Promise<{ permission: string; tokenSaved: boolean }> {
+  if (!Capacitor.isNativePlatform()) return { permission: "web", tokenSaved: false };
+  const perm = await PushNotifications.checkPermissions();
+  const { data, error } = await supabase.from("push_tokens").select("token").eq("user_id", userId).limit(1);
+  return { permission: perm.receive, tokenSaved: !error && !!data && data.length > 0 };
 }

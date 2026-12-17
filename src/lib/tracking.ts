@@ -178,6 +178,16 @@ export async function openBatteryOptimizationSettings() {
   }
 }
 
+/** Abre la pantalla de ajustes de la app (donde está, entre otras cosas, "Notificaciones"). */
+export async function openAppSettings() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await BackgroundGeolocation.openSettings?.();
+  } catch (e) {
+    console.warn("openAppSettings", e);
+  }
+}
+
 export async function stopTracking() {
   if (watcherId) { await BackgroundGeolocation.removeWatcher({ id: watcherId }); watcherId = null; }
   if (webWatchId !== null) { navigator.geolocation.clearWatch(webWatchId); webWatchId = null; }
