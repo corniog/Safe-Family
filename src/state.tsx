@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, ReactNode 
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { registerPush, unregisterPush } from "./lib/push";
-import { startTracking, stopTracking, syncNativeAuth } from "./lib/tracking";
+import { startTracking, stopTracking, syncNativeAuth, getNativeSession } from "./lib/tracking";
 
 export type Family = { id: string; name: string; invite_code: string; owner_id: string };
 export type Member = {
@@ -34,11 +34,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { localStorage.setItem("sosSilencioso", silentSos ? "1" : "0"); }, [silentSos]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    (async () => {
+      // El servicio nativo de ubicacion puede haber renovado la sesion por su cuenta mientras
+      // la app estaba cerrada. Supabase invalida el refresh_token anterior apenas se usa uno
+      // nuevo, asi que si la app confiara solo en LO SUYO (guardado desde antes de cerrarse),
+      // ese token ya estaria invalidado por la renovacion nativa y la sesion se cerraria sola
+      // al abrir. Por eso primero se adopta la version del servicio nativo, si existe.
+      const native = await getNativeSession();
+      if (native) {
+        await supabase.auth.setSession({
+          access_token: native.accessToken,
+          refresh_token: native.refreshToken,
+        }).catch(() => {});
+      }
+      const { data } = await supabase.auth.getSession();
       setSession(data.session);
       setReady(true);
       syncNativeAuth(data.session);
-    });
+    })();
     // onAuthStateChange tambien dispara en cada refresco automatico del token (TOKEN_REFRESHED),
     // asi que esta es tambien la forma de mantener al dia el token que usa el servicio nativo.
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {

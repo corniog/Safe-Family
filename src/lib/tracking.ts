@@ -115,6 +115,25 @@ export async function syncNativeAuth(session: { access_token: string; refresh_to
 }
 
 /**
+ * Trae la sesión (access/refresh token) que tiene guardada el servicio nativo. Puede ser
+ * más reciente que la propia de la app: si el celular estuvo cerrado y el servicio nativo
+ * renovó la sesión por su cuenta en ese tiempo, el refresh_token que la app recuerda desde
+ * antes de cerrarse ya quedó invalidado por esa renovación (Supabase invalida el anterior
+ * apenas se usa uno nuevo). Por eso hay que adoptar esta versión al abrir la app, no la propia.
+ */
+export async function getNativeSession(): Promise<{ accessToken: string; refreshToken: string } | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    const r = await BackgroundGeolocation.getAuth?.();
+    if (r?.accessToken && r?.refreshToken) return r;
+    return null;
+  } catch (e) {
+    console.warn("getNativeSession", e);
+    return null;
+  }
+}
+
+/**
  * Pide en un solo toque quedar exenta de la optimizacion de batería de Android: la via
  * oficial (no un truco de fabricante) para que el sistema no mate la app en segundo plano.
  * Es lo mismo que piden apps como Life360 la primera vez que se abren.

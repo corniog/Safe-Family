@@ -1,5 +1,5 @@
 diff --git a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
-index a92fcf9..a1e9484 100644
+index a92fcf9..8893da2 100644
 --- a/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 +++ b/node_modules/@capacitor-community/background-geolocation/android/src/main/java/com/equimaps/capacitor_background_geolocation/BackgroundGeolocation.java
 @@ -12,12 +12,14 @@ import android.content.Context;
@@ -35,7 +35,7 @@ index a92fcf9..a1e9484 100644
          if (getPermissionState("location") != PermissionState.GRANTED) {
              if (call.getBoolean("requestPermissions", true)) {
                  requestPermissionForAlias("location", call, "locationPermissionsCallback");
-@@ -196,6 +209,89 @@ public class BackgroundGeolocation extends Plugin {
+@@ -196,6 +209,104 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -63,6 +63,21 @@ index a92fcf9..a1e9484 100644
 +        editor.apply();
 +
 +        call.resolve();
++    }
++
++    // PARCHE (Familia Segura): devuelve la sesion que tiene guardada el Service nativo. Hace
++    // falta porque el Service puede haber renovado la sesion (access/refresh token) mientras
++    // la app estaba cerrada, y Supabase invalida el refresh_token anterior apenas se usa uno
++    // nuevo: si al reabrir la app esta solo confiara en SU PROPIA sesion guardada (mas vieja),
++    // terminaria usando un refresh_token ya invalidado por el Service y la sesion se cerraria
++    // sola. Por eso la app debe adoptar esta version al abrir, en vez de la suya.
++    @PluginMethod()
++    public void getAuth(PluginCall call) {
++        SharedPreferences prefs = getContext().getSharedPreferences("familia_segura_auth", Context.MODE_PRIVATE);
++        JSObject ret = new JSObject();
++        ret.put("accessToken", prefs.getString("accessToken", null));
++        ret.put("refreshToken", prefs.getString("refreshToken", null));
++        call.resolve(ret);
 +    }
 +
 +    // PARCHE (Familia Segura): borra las credenciales cuando el usuario cierra sesion, para
@@ -125,7 +140,7 @@ index a92fcf9..a1e9484 100644
      @PluginMethod()
      public void openSettings(PluginCall call) {
          Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-@@ -205,6 +301,43 @@ public class BackgroundGeolocation extends Plugin {
+@@ -205,6 +316,43 @@ public class BackgroundGeolocation extends Plugin {
          call.resolve();
      }
  
@@ -169,7 +184,7 @@ index a92fcf9..a1e9484 100644
      // Checks if device-wide location services are disabled
      private static Boolean isLocationEnabled(Context context) {
          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-@@ -339,9 +472,10 @@ public class BackgroundGeolocation extends Plugin {
+@@ -339,9 +487,10 @@ public class BackgroundGeolocation extends Plugin {
  
      @Override
      protected void handleOnDestroy() {
